@@ -12,35 +12,70 @@ function send_ss_assignment_email($db, $participant_id)
         return false;
     }
 
-    $base_url = rtrim(getenv('SECRET_SANTA_URL'), '/');
+    $base_url = rtrim(getenv('WEBSITE'), '/');
 
     if (!$base_url) {
         return false;
     }
 
-    $assignment_url = $base_url . '/assignment.php?token=' .
-            urlencode($assignment['assignment_token']);
+    $assignment_url = $base_url . '/projects/secret-santa/assignment.php?token=' . urlencode($assignment['assignment_token']);
 
     $name = htmlspecialchars($assignment['participant_name'], ENT_QUOTES, 'UTF-8');
-    $recipient = htmlspecialchars($assignment['recipient_name'], ENT_QUOTES, 'UTF-8');
-    $wishlist = nl2br(htmlspecialchars($assignment['recipient_wishlist'] ?? '', ENT_QUOTES, 'UTF-8'));
+    $url = htmlspecialchars($assignment_url, ENT_QUOTES, 'UTF-8');
 
-    $content = '<p>Hey ' . $name . '!</p>';
-    $content .= '<p>Your Secret Santa assignment is ready.</p>';
-    $content .= '<p>You have been assigned: <strong>' . $recipient . '</strong></p>';
 
-    if ($wishlist) {
-        $content .= '<p><strong>Their wishlist:</strong><br>' . $wishlist . '</p>';
-    }
+$name = htmlspecialchars($assignment['participant_name'], ENT_QUOTES, 'UTF-8');
+$url = htmlspecialchars($assignment_url, ENT_QUOTES, 'UTF-8');
 
-    $content .= '<p><a href="' . htmlspecialchars($assignment_url, ENT_QUOTES, 'UTF-8') . '">View your assignment</a></p>';
-    $content .= '<p>Keep it a secret. Good luck!</p>';
+$content = <<<HTML
+<div style="background-color:#f4f4f4;padding:32px 16px;font-family:Arial,sans-serif;color:#333333;">
+    <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e5e5e5;border-radius:8px;overflow:hidden;">
 
-    $sent = email(
-            $assignment['participant_email'],
-            'Your Secret Santa Assignment',
-            $content
-    );
+        <div style="background:#24543b;padding:20px 28px;color:#ffffff;">
+            <div style="font-size:12px;letter-spacing:2px;font-weight:bold;color:#d8e8dc;">SECRET SANTA</div>
+            <div style="font-size:24px;font-weight:bold;margin-top:8px;">Well, here we go.</div>
+        </div>
+
+        <div style="padding:28px;">
+            <p style="margin:0 0 16px;">Hey, {$name}!</p>
+
+            <p style="margin:0 0 16px;line-height:1.6;">
+                The Secret Santa assignments are ready. You've got your person. You know what to do... hopefully.
+            </p>
+
+            <p style="margin:0 0 24px;line-height:1.6;">
+                Click below to find out who you're buying a gift for:
+            </p>
+
+            <div style="text-align:center;margin:28px 0;">
+                <a href="{$url}" style="display:inline-block;background:#24543b;color:#ffffff;text-decoration:none;padding:14px 26px;border-radius:5px;font-weight:bold;">
+                    View Your Assignment
+                </a>
+            </div>
+
+            <p style="margin:24px 0 8px;line-height:1.6;">
+                Remember, don't tell anyone who you got. That's kind of the whole point.
+            </p>
+
+            <p style="margin:0;line-height:1.6;">
+                Good luck. Try not to make it weird.
+            </p>
+        </div>
+
+        <div style="background:#fafafa;border-top:1px solid #eeeeee;padding:16px 28px;font-size:12px;color:#888888;text-align:center;">
+           Keep it secret. Or don't. I guess free will exists, even if you choose to suck.
+        </div>
+
+    </div>
+</div>
+HTML;
+
+$sent = email(
+    $assignment['participant_email'],
+    'Your Secret Santa Assignment',
+    $content
+);
+
 
     if ($sent) {
         return $db->mark_ss_email_sent($participant_id);
