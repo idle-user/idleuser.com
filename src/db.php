@@ -1759,7 +1759,7 @@ class MYSQLHandler
             $participant_ids[] = (int)$row['id'];
         }
 
-        // need at least three participants to prevent reciprocal assignments.
+        // need at least three participants to prevent reciprocal assignments
         if (count($participant_ids) < 3) {
             return false;
         }
@@ -1871,25 +1871,35 @@ class MYSQLHandler
         }
     }
 
-
     public function ss_assignment($token)
     {
-        $query = 'SELECT
-                  p.id,
-                  p.name AS participant_name,
-                  p.email AS participant_email,
-                  p.assignment_token,
-                  r.name AS recipient_name,
-                  r.wishlist AS recipient_wishlist
-              FROM ss_participants p
-              INNER JOIN ss_participants r ON p.recipient_id = r.id
-              WHERE p.assignment_token=? AND p.is_active=1';
+        $query = '
+            SELECT
+                p.id,
+                p.name AS participant_name,
+                p.email AS participant_email,
+                p.assignment_token,
+                r.id AS recipient_id,
+                r.name AS recipient_name,
+                r.wishlist AS recipient_wishlist,
+                r.notes AS recipient_notes,
+                e.name AS event_name
+            FROM ss_participants p
+            INNER JOIN ss_participants r
+                ON p.recipient_id = r.id AND p.event_id = r.event_id
+              INNER JOIN ss_events e
+                ON e.id = p.event_id
+              WHERE p.assignment_token = ? AND p.is_active = 1 AND p.recipient_id IS NOT NULL
+              LIMIT 1';
 
         $stmt = $this->db->prepare($query);
         $stmt->bind_param('s', $token);
         $stmt->execute();
 
-        return $stmt->get_result()->fetch_assoc();
+        $result = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return $result ?: null;
     }
 
     public function ss_assignment_email($participant_id)
