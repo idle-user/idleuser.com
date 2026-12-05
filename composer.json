@@ -1,6 +1,6 @@
 {
     "require": {
-        "google/recaptcha": "^1.2",
+        "google/recaptcha": "^2.0",
         "phpunit/phpunit": "^9.3",
         "ext-mysqli": "*",
         "ext-curl": "*",

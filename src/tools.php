@@ -5,7 +5,6 @@ use ReCaptcha\RequestMethod\CurlPost;
 
 function validate_recaptchaV2()
 {
-    require_once getenv('APP_PATH') . '/vendor/google/recaptcha/src/autoload.php';
     if (!isset($_POST['g-recaptcha-response'])) {
         throw new Exception('ReCaptcha is not set.');
     }

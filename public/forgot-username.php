@@ -17,7 +17,7 @@ if (isset($_POST['email']) && $recaptcha_check) {
             $res = email_username($user['email'], $user['username']);
             if (!$res) {
                 $error_message = 'Failed to send email. Please try again';
-                $mail_error = error_get_last()['message'];
+                $mail_error = error_get_last()['message'] ?? '';
                 track("Forgot Username Error - error:{$mail_error}");
             }
         }
