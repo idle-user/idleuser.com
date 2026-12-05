@@ -161,7 +161,10 @@ $registration_success = ($valid_invitation && isset($_GET['registered']) && $_GE
                     but come on... that's just shopping with extra steps.
                 </p>
 
-                <form method="POST" action="register.php">
+                <form method="POST" action="register.php"
+                      onsubmit="return confirm('Before you commit...\n\nYou won\'t be able to edit your registration once submitted. Double-check your name, email, and wishlist before continuing.\n\nNeed to make a change later? You can resubmit, just let the organizer know so they can remove the duplicate registration.\n\nReady to sign up?');"
+                >
+
                     <input type="hidden" name="code" value="<?= htmlspecialchars($submitted_code, ENT_QUOTES, 'UTF-8') ?>">
 
                     <div class="field">
