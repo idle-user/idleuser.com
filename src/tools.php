@@ -2,6 +2,7 @@
 
 use ReCaptcha\ReCaptcha;
 use ReCaptcha\RequestMethod\CurlPost;
+use PHPMailer\PHPMailer\PHPMailer;
 
 function validate_recaptchaV2()
 {
@@ -291,49 +292,128 @@ function is_email_ignore($email)
 function email($to, $subject, $content)
 {
     $noreply_email = getenv('NOREPLY_EMAIL');
-    $headers = array(
-        'From: ' . $noreply_email,
-        'Reply-To: ' . $noreply_email,
-        'MIME-Version: 1.0',
-        'Content-type:text/html;charset=UTF-8',
-        'X-Mailer: PHP/' . phpversion(),
-    );
-    $headers = implode("\r\n", $headers);
+
     $message = '<html lang="en"><body style="font-family:Helvetica,sans-serif; font-size:13px;">';
     $message .= $content;
     $message .= '<div style="padding-top:20px;">';
     $message .= '<p style="font-size:10px;">';
-    $message .= "This email message was delivered from a send-only address. Please do not reply to this automated message.";
-    $message .= '</p>';
-    $message .= '</div>';
-    $message .= '</body></html>';
-//    return mail($to, $subject, $message, $headers); // SMTP
-    return mailgun_api($to, $subject, $message, $headers); //  mailgun API
+    $message .= 'This email message was delivered from a send-only address. Please do not reply to this automated message.';
+    $message .= '</p></div></body></html>';
+
+    $transport = strtolower(getenv('EMAIL_TRANSPORT') ?: 'smtp');
+
+    switch ($transport) {
+        case 'smtp':
+            return smtp_email($to, $subject, $message, $noreply_email);
+
+        case 'mailgun':
+            return mailgun_api($to, $subject, $message, $noreply_email);
+
+        default:
+            error_log('Unknown email transport: ' . $transport);
+            return false;
+    }
 }
 
-function mailgun_api($to, $subject, $message, $headers)
+function smtp_email($to, $subject, $message, $from)
+{
+    $mail = new PHPMailer(true);
+
+    try {
+        $mail->isSMTP();
+        $mail->Host = getenv('SMTP_HOST');
+        $mail->Port = (int)getenv('SMTP_PORT');
+
+        $username = getenv('SMTP_USERNAME');
+        $password = getenv('SMTP_PASSWORD');
+
+        $mail->SMTPAuth = !empty($username);
+
+        if ($mail->SMTPAuth) {
+            $mail->Username = $username;
+            $mail->Password = $password;
+        }
+
+        $encryption = strtolower(getenv('SMTP_ENCRYPTION') ?: 'tls');
+
+        if ($encryption === 'ssl') {
+            $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+        } elseif ($encryption === 'tls') {
+            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        } else {
+            $mail->SMTPSecure = '';
+            $mail->SMTPAutoTLS = false;
+        }
+
+        if (filter_var(getenv('SMTP_IGNORE_CERT_ERRORS'), FILTER_VALIDATE_BOOLEAN)) {
+            $mail->SMTPOptions = [
+                'ssl' => [
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                    'allow_self_signed' => true
+                ]
+            ];
+        }
+
+        $mail->CharSet = 'UTF-8';
+        $mail->setFrom($from);
+        $mail->addReplyTo($from);
+        $mail->addAddress($to);
+
+        $mail->isHTML(true);
+        $mail->Subject = $subject;
+        $mail->Body = $message;
+        $mail->AltBody = strip_tags($message);
+
+        return $mail->send();
+
+    } catch (\Throwable $e) {
+        error_log('SMTP email error: ' . $e->getMessage());
+        return false;
+    }
+}
+
+function mailgun_api($to, $subject, $message, $from)
 {
     $url = 'https://api.mailgun.net/v3/' . getenv('MAILGUN_DOMAIN') . '/messages';
+
     $payload = [
         'to' => $to,
-        'from' => getenv('NOREPLY_EMAIL'),
+        'from' => $from,
+        'h:Reply-To' => $from,
         'subject' => $subject,
         'text' => strip_tags($message),
-        'html' => $message,
-        'h' => $headers,
+        'html' => $message
     ];
+
     $curl = curl_init();
+
     curl_setopt($curl, CURLOPT_URL, $url);
-    curl_setopt($curl, CURLOPT_POST, 1);
+    curl_setopt($curl, CURLOPT_POST, true);
     curl_setopt($curl, CURLOPT_POSTFIELDS, $payload);
-    curl_setopt($curl, CURLOPT_USERPWD, "api:" . getenv('MAILGUN_DOMAIN_KEY'));
+    curl_setopt($curl, CURLOPT_USERPWD, 'api:' . getenv('MAILGUN_DOMAIN_KEY'));
     curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, 10);
+    curl_setopt($curl, CURLOPT_TIMEOUT, 30);
+
     $response = curl_exec($curl);
+    $http_code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    $curl_error = curl_error($curl);
+
     curl_close($curl);
-    if (!$response) {
-        die("API Connection Failure");
+
+    if ($response === false) {
+        error_log('Mailgun cURL error: ' . $curl_error);
+        return false;
     }
+
+    if ($http_code < 200 || $http_code >= 300) {
+        error_log('Mailgun API error (' . $http_code . '): ' . $response);
+        return false;
+    }
+
     $response = json_decode($response, true);
+
     return isset($response['id']);
 }
 

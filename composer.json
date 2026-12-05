@@ -5,6 +5,7 @@
         "ext-mysqli": "*",
         "ext-curl": "*",
         "ext-json": "*",
-        "ext-pdo": "*"
+        "ext-pdo": "*",
+        "phpmailer/phpmailer": "^7.4"
     }
 }
