@@ -1642,5 +1642,301 @@ class MYSQLHandler
         return $success ? $vote_id : false;
     }
 
+    // SECRET SANTA
+
+    public function ss_events()
+    {
+        $query = 'SELECT * FROM ss_events ORDER BY event_date DESC';
+        $result = $this->db->query($query);
+
+        return $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+    }
+
+    public function ss_event($id)
+    {
+        $query = 'SELECT * FROM ss_events WHERE id=?';
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+
+        return $stmt->get_result()->fetch_assoc();
+    }
+
+    public function add_ss_event($name, $event_date, $invite_code, $registration_open, $status)
+    {
+        $query = '
+            INSERT INTO ss_events (name, event_date, invite_code, registration_open, status)
+            VALUES (?, ?, ?, ?, ?)';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('sssis', $name, $event_date, $invite_code, $registration_open, $status);
+
+        return $stmt->execute() ? mysqli_insert_id($this->db) : false;
+    }
+
+    public function update_ss_event($id, $name, $event_date, $invite_code, $registration_open, $status)
+    {
+        $query = '
+            UPDATE ss_events
+            SET name=?, event_date=?, invite_code=?, registration_open=?, status=?
+            WHERE id=?';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('sssisi', $name, $event_date, $invite_code, $registration_open, $status, $id);
+
+        return $stmt->execute();
+    }
+
+    public function ss_participants($event_id)
+    {
+        $query = 'SELECT * FROM ss_participants WHERE event_id=? ORDER BY name ASC';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('i', $event_id);
+        $stmt->execute();
+
+        return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    }
+
+    public function ss_participant($id)
+    {
+        $query = 'SELECT * FROM ss_participants WHERE id=?';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+
+        return $stmt->get_result()->fetch_assoc();
+    }
+
+    public function add_ss_participant($event_id, $name, $email, $wishlist, $notes)
+    {
+        $query = 'INSERT INTO ss_participants (event_id, name, email, wishlist, notes) VALUES (?, ?, ?, ?, ?)';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('issss', $event_id, $name, $email, $wishlist, $notes);
+
+        return $stmt->execute() ? mysqli_insert_id($this->db) : false;
+    }
+
+    public function update_ss_participant($id, $name, $email, $wishlist, $notes, $is_active)
+    {
+        $query = 'UPDATE ss_participants SET name=?, email=?, wishlist=?, notes=?, is_active=? WHERE id=?';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('ssssii', $name, $email, $wishlist, $notes, $is_active, $id);
+
+        return $stmt->execute();
+    }
+
+
+    public function draw_ss_assignments($event_id)
+    {
+        // get event and check whether assignments have already been drawn
+        $query = 'SELECT draw_completed_at FROM ss_events WHERE id=?';
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('i', $event_id);
+        $stmt->execute();
+
+        $event = $stmt->get_result()->fetch_assoc();
+
+        if (!$event || !empty($event['draw_completed_at'])) {
+            return false;
+        }
+
+        // get active participants
+        $query = 'SELECT id FROM ss_participants
+              WHERE event_id=? AND is_active=1';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('i', $event_id);
+        $stmt->execute();
+
+        $result = $stmt->get_result();
+        $participant_ids = [];
+
+        while ($row = $result->fetch_assoc()) {
+            $participant_ids[] = (int)$row['id'];
+        }
+
+        // need at least three participants to prevent reciprocal assignments.
+        if (count($participant_ids) < 3) {
+            return false;
+        }
+
+        // generate a randomized single-cycle assignment
+        $recipients = $participant_ids;
+
+        for ($i = count($recipients) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i - 1);
+
+            $temp = $recipients[$i];
+            $recipients[$i] = $recipients[$j];
+            $recipients[$j] = $temp;
+        }
+
+        // save all assignments as one transaction
+        $this->db->begin_transaction();
+
+        try {
+
+            $query = '
+                UPDATE ss_participants
+                SET 
+                    recipient_id=?,
+                    assignment_token=?,
+                    email_sent_at=NULL
+                WHERE id=? AND event_id=? AND is_active=1';
+
+            $stmt = $this->db->prepare($query);
+
+            foreach ($participant_ids as $i => $participant_id) {
+
+                $recipient_id = $recipients[$i];
+                $assignment_token = bin2hex(random_bytes(16));
+
+                $stmt->bind_param(
+                    'isii',
+                    $recipient_id,
+                    $assignment_token,
+                    $participant_id,
+                    $event_id
+                );
+
+                if (!$stmt->execute() || $stmt->affected_rows !== 1) {
+                    throw new Exception('Failed to save assignment.');
+                }
+            }
+
+            // mark the event draw as complete
+            $query = 'UPDATE ss_events SET draw_completed_at=NOW(), registration_open=0 WHERE id=?';
+            $stmt = $this->db->prepare($query);
+            $stmt->bind_param('i', $event_id);
+
+            if (!$stmt->execute() || $stmt->affected_rows !== 1) {
+                throw new Exception('Failed to update event draw status.');
+            }
+
+            $this->db->commit();
+
+            return true;
+
+        } catch (Throwable $e) {
+
+            $this->db->rollback();
+
+            return false;
+        }
+    }
+
+    public function reset_ss_assignments($event_id)
+    {
+        $this->db->begin_transaction();
+
+        try {
+
+            $query = '
+                UPDATE ss_participants
+                SET 
+                    recipient_id=NULL,
+                    assignment_token=NULL,
+                    email_sent_at=NULL
+                WHERE event_id=?';
+
+            $stmt = $this->db->prepare($query);
+            $stmt->bind_param('i', $event_id);
+
+            if (!$stmt->execute()) {
+                throw new Exception('Failed to reset participants.');
+            }
+
+            $query = 'UPDATE ss_events SET draw_completed_at=NULL WHERE id=?';
+
+            $stmt = $this->db->prepare($query);
+            $stmt->bind_param('i', $event_id);
+
+            if (!$stmt->execute()) {
+                throw new Exception('Failed to reset event.');
+            }
+
+            $this->db->commit();
+
+            return true;
+
+        } catch (Throwable $e) {
+
+            $this->db->rollback();
+
+            return false;
+        }
+    }
+
+
+    public function ss_assignment($token)
+    {
+        $query = 'SELECT
+                  p.id,
+                  p.name AS participant_name,
+                  p.email AS participant_email,
+                  p.assignment_token,
+                  r.name AS recipient_name,
+                  r.wishlist AS recipient_wishlist
+              FROM ss_participants p
+              INNER JOIN ss_participants r ON p.recipient_id = r.id
+              WHERE p.assignment_token=? AND p.is_active=1';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('s', $token);
+        $stmt->execute();
+
+        return $stmt->get_result()->fetch_assoc();
+    }
+
+    public function ss_assignment_email($participant_id)
+    {
+        $query = '
+            SELECT
+                p.id,
+                p.name AS participant_name,
+                p.email AS participant_email,
+                p.assignment_token,
+                p.email_sent_at,
+                r.name AS recipient_name,
+                r.wishlist AS recipient_wishlist
+            FROM ss_participants p
+            INNER JOIN ss_participants r ON p.recipient_id = r.id
+            WHERE p.id=? AND p.is_active=1';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('i', $participant_id);
+        $stmt->execute();
+
+        return $stmt->get_result()->fetch_assoc();
+    }
+
+    public function mark_ss_email_sent($participant_id)
+    {
+        $query = '
+            UPDATE ss_participants
+            SET email_sent_at=NOW()
+            WHERE id=? AND is_active=1 AND recipient_id IS NOT NULL';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('i', $participant_id);
+
+        return $stmt->execute() && $stmt->affected_rows === 1;
+    }
+
+    public function ss_event_by_invite_code($invite_code)
+    {
+        $query = 'SELECT * FROM ss_events WHERE invite_code=? LIMIT 1';
+
+        $stmt = $this->db->prepare($query);
+        $stmt->bind_param('s', $invite_code);
+        $stmt->execute();
+
+        return $stmt->get_result()->fetch_array(MYSQLI_ASSOC);
+    }
+
 }
 
