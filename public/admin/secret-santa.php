@@ -403,7 +403,10 @@ $title = 'Admin - Secret Santa';
         </div>
     </div>
 
-    <?php if ($event_info) { ?>
+    <?php if ($event_info) {
+        $base_url = rtrim(getenv('WEBSITE'), '/');
+        $registration_url = $base_url . '/projects/secret-santa/register.php?code=' . urlencode($event_info['invite_code']);
+        ?>
         <!-- Event Settings -->
         <div class="my-3 p-3 bg-white rounded shadow-sm">
             <h6 class="border-bottom border-gray pb-2 mb-3">
@@ -465,10 +468,22 @@ $title = 'Admin - Secret Santa';
                     </div>
                 </div>
 
-                <button type="submit" class="btn btn-primary float-right">
-                    Update Event
-                </button>
-                <div class="clearfix"></div>
+                <div class="clearfix">
+                    <button type="submit" class="btn btn-primary float-right">
+                        Update Event
+                    </button>
+
+                    <button type="button" class="btn btn-secondary"
+                            onclick="navigator.clipboard.writeText('<?= htmlspecialchars($registration_url, ENT_QUOTES, 'UTF-8') ?>').then(() => alert('Invite link copied!'))">
+                        Copy Invite Link
+                    </button>
+
+                    <a href="<?= htmlspecialchars($registration_url, ENT_QUOTES, 'UTF-8') ?>"
+                       target="_blank" rel="noopener noreferrer"
+                       class="btn btn-secondary">
+                        View Registration
+                    </a>
+                </div>
             </form>
         </div>
 
