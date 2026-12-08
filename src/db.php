@@ -7,9 +7,16 @@ class MYSQLHandler
 
     public function __construct()
     {
-        $this->db = new mysqli(getenv('MARIADB_HOST'), getenv('MARIADB_USER'), getenv('MARIADB_PASSWORD'), getenv('MARIADB_DATABASE'));
-        mysqli_set_charset($this->db, 'utf8');
-        return !$this->db->connect_errno;
+        $this->db = new mysqli(
+            getenv('MARIADB_HOST'),
+            getenv('MARIADB_USER'),
+            getenv('MARIADB_PASSWORD'),
+            getenv('MARIADB_DATABASE')
+        );
+
+        if (!$this->db->connect_errno) {
+            $this->db->set_charset('utf8mb4');
+        }
     }
 
     public function close()
