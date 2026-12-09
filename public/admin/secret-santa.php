@@ -513,6 +513,8 @@ $title = 'Admin - Secret Santa';
                             </strong>
                             <div class="small text-muted">
                                 <?php echo $participant['is_active'] ? 'Active' : 'Disabled'; ?>
+                                &bull;
+                                Signed up <?php echo date('M j, Y g:i A', strtotime($participant['created_at'])); ?>
                             </div>
                         </div>
 

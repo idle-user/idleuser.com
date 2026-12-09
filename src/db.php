@@ -1696,7 +1696,7 @@ class MYSQLHandler
 
     public function ss_participants($event_id)
     {
-        $query = 'SELECT * FROM ss_participants WHERE event_id=? ORDER BY name ASC';
+        $query = 'SELECT * FROM ss_participants WHERE event_id=? ORDER BY id ASC';
 
         $stmt = $this->db->prepare($query);
         $stmt->bind_param('i', $event_id);
