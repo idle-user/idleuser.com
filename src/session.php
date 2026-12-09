@@ -1,7 +1,7 @@
 <?php
 ini_set('error_reporting', E_ALL);
 ini_set('session.cookie_lifetime', 3600 * 24 * 7);
-ini_set('session.gc-maxlifetime', 3600 * 24 * 7);
+ini_set('session.gc_maxlifetime', 3600 * 24 * 7);
 date_default_timezone_set(getenv('TZ') ?? date_default_timezone_get());
 
 session_start();
